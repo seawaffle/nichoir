@@ -1,0 +1,12 @@
+{
+  "enaga": "0.6.0",
+  "apps": [
+    {
+      "folder": "NICHOIR",
+      "name": "Nichoir",
+      "kind": "instrument",
+      "summary": "A modular synthesizer and audio processor, patched on the unit.",
+      "description": "Build patches from chains of units, with a sub-chain behind every parameter, then play them from the pads with pinned parameters on the knobs. In early development: this version is still the SDK template's one-voice synth."
+    }
+  ]
+}
