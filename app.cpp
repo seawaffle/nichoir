@@ -1,111 +1,129 @@
-// My app: a starting point for an Enaga app (docs/getting-started.md). A one-voice synth: the pads and MIDI notes
-// play it, and the four knobs set its wave, attack, release and level on a parameter page. The screen comes from
-// <enaga/ui.hpp>: a status line with the note playing, the page, and a key hint at the bottom.
+// Nichoir: a modular synthesizer for Enaga, patched on the unit as chains of units with a sub-chain behind every
+// parameter. This file joins Enaga's callbacks to the engine (engine.hpp) and the screens (screens.hpp).
 //
-// Two contexts run this code (docs/api.md, "The two contexts"): the main context gets the events and draws; the
-// audio context runs audio() every 64 frames. They share a few words below, each written by one side only.
+// The pads and MIDI notes play the patch's NOTE sources; the patch is kept in PATCH.TXT in the app's data folder.
 #include <enaga/app.hpp>
-#include <enaga/dsp.hpp>
-#include <enaga/ui.hpp>
+#include <enaga/files.hpp>
+
+#include "engine.hpp"
+#include "screens.hpp"
 
 namespace {
 
-using namespace enaga::dsp;
-
-const char *const kWaves[] = {"SAW", "PULSE", "TRI", "SINE"};
-const enaga::ui::Param kParams[] = {
-    {"WAVE", 0, 3, 0, kWaves},
-    {"ATTACK", 0, 2000, 5, nullptr, nullptr, "MS"},
-    {"RELEASE", 0, 4000, 400, nullptr, nullptr, "MS"},
-    {"LEVEL", 0, 100, 70, nullptr, nullptr, "%"},
-};
-enum { kWave, kAttack, kRelease, kLevel, kParamCount };
-
 constexpr int kFirstNote = 48;                  // pad 1 plays C3, then up in semitones
+constexpr uint32_t kTextMax = 32768;            // a patch file
+
+// The patch a unit with no PATCH.TXT starts with: a sawtooth through a filter that pressure opens and a VCA with
+// an envelope, the filter and the envelope's times on the performance page.
+const char kFirstPatch[] =
+    "NICHOIR 1\n"
+    "UNIT OSC\n"
+    " PARAM PITCH 0.0000 12.0000\n"
+    "  SOURCE PITCH\n"
+    "UNIT FILTER\n"
+    " PARAM CUT 5.0000 3.0000\n"
+    "  PIN 0\n"
+    "  SOURCE PRESSURE\n"
+    " PARAM RESO 0.3000 0.5000\n"
+    "  PIN 1\n"
+    "UNIT VCA\n"
+    " PARAM LEVEL 0.0000 0.8000\n"
+    "  UNIT ENV\n"
+    "   PARAM GATE 0.0000 1.0000\n"
+    "    SOURCE GATE\n"
+    "   PARAM ATK 1.0000 2.0000\n"
+    "    PIN 2\n"
+    "   PARAM REL 8.0000 2.0000\n"
+    "    PIN 3\n";
 
 }  // namespace
 
-class MyApp : public enaga::App {
+class Nichoir : public enaga::App {
 public:
     bool init() override {
-        for (int i = 0; i < kParamCount; i++) values_[i] = kParams[i].initial;
-        page_.set("SOUND", kParams, kParamCount, values_);
+        text_ = new char[kTextMax];
+        int n = 0;
+        for (const char *s = enaga::files::data_folder(); *s && n < 100; s++) path_[n++] = *s;
+        for (const char *s = "/PATCH.TXT"; *s; s++) path_[n++] = *s;
+        path_[n] = 0;
+        int32_t bytes = enaga::files::read_all(path_, text_, kTextMax);
+        if (bytes <= 0 || !engine_.load(text_, uint32_t(bytes))) engine_.load(kFirstPatch, sizeof kFirstPatch - 1);
+        screens_.reset();
         return true;
     }
 
-    // ---- main context: events and drawing ----
-
-    void on_pad_press(int pad, int velocity) override { note_on(kFirstNote + pad, velocity); }
-    void on_pad_release(int pad) override { note_off(kFirstNote + pad); }
-
-    void on_midi(const enaga::MidiMessage &m) override {
-        if (m.type() == enaga::MidiMessage::note_on) note_on(m.note(), m.velocity());
-        else if (m.type() == enaga::MidiMessage::note_off) note_off(m.note());
+    void update(uint32_t) override {
+        engine_.collect();
+        if (screens_.take_save()) save();
     }
+
+    void stop() override { save(); }
 
     void on_key(int key, bool down) override {
-        page_.key(key, down);
+        if (key == ENAGA_KEY_OCTAVE_LEFT || key == ENAGA_KEY_OCTAVE_RIGHT) {
+            if (down) {
+                int octave = octave_ + (key == ENAGA_KEY_OCTAVE_LEFT ? -1 : 1);
+                if (octave >= -3 && octave <= 3) octave_ = octave;
+            }
+            return;
+        }
+        screens_.key(key, down);
     }
-    void on_encoder(int encoder, int delta) override {
-        page_.encoder(encoder, delta);
+    void on_encoder(int encoder, int delta) override { screens_.encoder(encoder, delta); }
+
+    void on_pad_press(int pad, int) override {
+        pad_ = pad;
+        note_on(kFirstNote + 12 * octave_ + pad);
+    }
+    void on_pad_release(int pad) override {
+        if (pad != pad_) return;
+        pad_ = -1;
+        note_off(note_);
+    }
+    void on_pad_pressure(int pad, int pressure) override {
+        if (pad == pad_) engine_.pressure(float(pressure) * (1.0f / 127.0f));
+    }
+    void on_midi(const enaga::MidiMessage &m) override {
+        if (m.type() == enaga::MidiMessage::note_on) note_on(m.note());
+        else if (m.type() == enaga::MidiMessage::note_off) note_off(m.note());
+        else if (m.type() == enaga::MidiMessage::channel_pressure) engine_.pressure(float(m.pressure()) * (1.0f / 127.0f));
     }
 
-    void draw(enaga::Canvas &canvas) override {
-        canvas.clear();
-        enaga::ui::Line playing;
-        if (note_ >= 0) playing.add("PLAYING ").note(note_);   // "PLAYING C3"
-        enaga::ui::status_line(canvas, "MY APP", playing);
-        page_.draw(canvas, enaga::ui::body_top);
-        enaga::ui::hint_line(canvas, note_ >= 0 ? "PUSH A KNOB: RESET IT" : "PLAY A PAD");
-    }
+    void draw(enaga::Canvas &canvas) override { screens_.draw(canvas); }
 
     // ---- audio context ----
 
-    void audio(const float *, float *out, uint32_t frames) override {
-        const int attack = values_[kAttack], release = values_[kRelease];
-        if (attack != shape_attack_ || release != shape_release_) {   // a knob moved: new envelope times
-            shape_attack_ = attack;
-            shape_release_ = release;
-            shape_ = EnvelopeShape::make(float(attack) * 0.001f + 0.001f, 0.1f, 1.0f, float(release) * 0.001f + 0.001f,
-                                         float(ENAGA_SAMPLE_RATE));
+    void audio(const float *in, float *out, uint32_t) override {   // always kFrames frames
+        float left[nichoir::kFrames], right[nichoir::kFrames], mono[nichoir::kFrames];
+        for (int i = 0; i < nichoir::kFrames; i++) {
+            left[i] = in[2 * i];
+            right[i] = in[2 * i + 1];
         }
-        if (presses_ != heard_presses_) { heard_presses_ = presses_; envelope_.gate_on(); }
-        if (!gate_ && envelope_.stage() != Envelope::release && envelope_.active()) envelope_.gate_off();
-        float env[ENAGA_BLOCK_FRAMES], voice[ENAGA_BLOCK_FRAMES] = {};
-        envelope_.render(env, frames, shape_);
-        oscillator_.render_add(voice, frames, Wave(values_[kWave]), dt_, reciprocal(dt_), level_);
-        for (uint32_t i = 0; i < frames; i++) out[2 * i] = out[2 * i + 1] = voice[i] * env[i];
+        engine_.render(left, right, mono);
+        for (int i = 0; i < nichoir::kFrames; i++) out[2 * i] = out[2 * i + 1] = mono[i];
     }
 
 private:
-    void note_on(int note, int velocity) {
+    void note_on(int note) {
         note_ = note;
-        dt_ = 261.6256f * semitones(float(note - 60)) * (1.0f / float(ENAGA_SAMPLE_RATE));
-        level_ = float(values_[kLevel]) * 0.01f * float(velocity) * (1.0f / 127.0f);
-        gate_ = true;
-        presses_ = presses_ + 1;               // a new note: the audio context restarts the envelope
+        engine_.note(float(note - 60) * (1.0f / 12.0f), true);
     }
     void note_off(int note) {
         if (note != note_) return;              // an older note let go: the newer one keeps sounding
         note_ = -1;
-        gate_ = false;
+        engine_.note(float(note - 60) * (1.0f / 12.0f), false);
+        engine_.pressure(0.0f);
+    }
+    void save() {
+        uint32_t bytes = engine_.save(text_, kTextMax);
+        if (bytes == 0 || enaga::files::save(path_, text_, bytes) < 0) screens_.notice("PATCH NOT SAVED");
     }
 
-    enaga::ui::ParamPage page_;
-    int note_ = -1;
-
-    // Shared between the contexts: written by the main context, read by audio(). Each is one word, so audio()
-    // never sees half of a change; anything larger (the envelope's shape) audio() builds from these itself.
-    int values_[kParamCount] = {};             // the parameter page writes them
-    volatile float dt_ = 0.01f, level_ = 0.0f;
-    volatile bool gate_ = false;
-    volatile uint32_t presses_ = 0;
-    // audio() only:
-    EnvelopeShape shape_{};
-    int shape_attack_ = -1, shape_release_ = -1;
-    uint32_t heard_presses_ = 0;
-    Oscillator oscillator_;
-    Envelope envelope_;
+    nichoir::Engine engine_;
+    nichoir::Screens screens_{engine_};
+    char *text_ = nullptr;
+    char path_[128] = {};
+    int note_ = -1, pad_ = -1, octave_ = 0;
 };
 
-ENAGA_APP(MyApp)
+ENAGA_APP(Nichoir)
