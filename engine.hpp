@@ -50,6 +50,8 @@ struct ParamInfo {
 
 struct UnitType {
     const char *name;                         // six characters at most
+    const char *brief;                        // five at most: in a column, and in the path on the top line
+    const char *about;                        // a line for the unit picker
     const ParamInfo *params;
     int param_count;
     uint32_t state_bytes;
@@ -74,6 +76,7 @@ enum Source : uint8_t {
 };
 const char *source_token(int source);         // in patch files: "NONE", "IN-L" ...
 const char *source_label(int source);         // on the screen: "NOTE PITCH" ...
+const char *source_about(int source);         // a line saying what it is
 
 struct Unit;
 
@@ -91,6 +94,7 @@ struct Unit {
     void *state = nullptr;
     volatile float bias[kMaxParams] = {};     // written by the main context, read by audio
     volatile float gain[kMaxParams] = {};
+    volatile float heard[kMaxParams] = {};    // written by audio: a modulated parameter's value, for the screen
     Chain sub[kMaxParams];
     Chain *chain = nullptr;                   // the chain it sits in
     Unit *next_free = nullptr;
@@ -113,6 +117,7 @@ public:
     // A new unit of `type` at position `at` (0..chain.count) of a chain, or nullptr when the chain is full.
     Unit *insert(Chain &chain, int at, const UnitType *type);
     void remove(Chain &chain, int at);
+    void swap(Chain &chain, int a, int b);    // two units change places
     void set_source(Chain &chain, int source);
     void clear();                             // an empty patch
     // After edits: builds the run list and hands it to the audio context. Parameter changes (bias, gain) need none.

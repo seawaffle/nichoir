@@ -17,21 +17,25 @@ outputs.
 The pads and MIDI notes play the patch; the octave buttons shift the pads. The unit starts on the performance
 page, where knobs A-D turn the four pinned parameters. **F8** switches between it and the editor.
 
-In the editor the top line says where you are in the tree, the second line shows the chain (its source, then its
-units), and the focused unit's parameters sit in four columns above knobs A-D.
+In the editor the top line says where you are in the tree. Under it is the chain as a row of tiles on a wire:
+its source, then its units. The cursor stops on the source, on each unit and on the wire between units, where a
+plus shows that a unit can be added. The focused unit's parameters sit in four columns above knobs A-D, each
+with a fader that shows the value as it sounds, and the name of what modulates it. The bottom line cycles
+through hints for whatever the cursor is on, and **F3** shows a page on how it works.
 
 | Control | Action |
 | --- | --- |
+| VALUE, turn | move the cursor along the chain |
+| VALUE, push (or OK) | on the wire: add a unit there; on a unit: move or delete it; on the source: choose it |
 | Knob A-D, turn | the parameter's value |
-| F1 + knob A-D, turn | the gain of the parameter's chain (shown as `*2.0` under the value) |
 | Knob A-D, push | open the parameter's chain |
-| F1 + knob A-D, push | pin the parameter to the performance page, or unpin it |
-| VALUE, turn | move along the chain |
-| VALUE, push | add a unit after the one in focus |
+| F1 + knob A-D, turn | the depth of the parameter's chain (its gain) |
+| F1 + knob A-D, push | pin the parameter to the performance page, or unpin it (pinned names are underlined) |
 | UP | leave the chain, back to its parameter |
 | LEFT, RIGHT | the unit's other parameters, four a page |
-| CLR, twice | delete the unit in focus |
+| CLR | on a unit: its menu, at DELETE |
 | F2 | choose the chain's source |
+| F3 | help |
 | F4 | the top of the tree |
 | STEP 1-16 | focus that unit of the chain |
 

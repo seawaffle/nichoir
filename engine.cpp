@@ -80,10 +80,15 @@ const float *samples(Signal &s) {
     return s.data;
 }
 
+const char *const kSourceAbout[kSourceCount] = {"SILENCE", "THE LEFT AUDIO INPUT", "THE RIGHT AUDIO INPUT",
+                                                "THE NOTE: 1 PER OCTAVE", "1 WHILE A NOTE HOLDS",
+                                                "HOW HARD YOU PRESS", "WHAT ENTERS THIS UNIT"};
+
 }  // namespace
 
 const char *source_token(int source) { return kSourceTokens[source]; }
 const char *source_label(int source) { return kSourceLabels[source]; }
+const char *source_about(int source) { return kSourceAbout[source]; }
 
 const UnitType *find_type(const char *name) {
     for (int i = 0; i < kUnitTypeCount; i++) if (strcmp(kUnitTypes[i]->name, name) == 0) return kUnitTypes[i];
@@ -130,6 +135,14 @@ void Engine::remove(Chain &chain, int at) {
     if (tap_ == u) tap_ = nullptr;
     u->next_free = garbage_;                  // audio may still be running it: freed when its run list comes back
     garbage_ = u;
+    dirty_ = true;
+}
+
+void Engine::swap(Chain &chain, int a, int b) {
+    if (a < 0 || b < 0 || a >= chain.count || b >= chain.count) return;
+    Unit *u = chain.units[a];
+    chain.units[a] = chain.units[b];
+    chain.units[b] = u;
     dirty_ = true;
 }
 
@@ -245,6 +258,7 @@ void Engine::render(const float *in_l, const float *in_r, float *out) {
             const float bias = s.unit->bias[s.which], gain = s.unit->gain[s.which];
             o.constant = in.constant;
             o.value = bias + gain * in.value;
+            s.unit->heard[s.which] = o.value;
             if (!in.constant) for (int k = 0; k < kFrames; k++) o.data[k] = bias + gain * in.data[k];
             break;
         }

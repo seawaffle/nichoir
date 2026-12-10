@@ -57,7 +57,7 @@ void osc_process(void *state, const float *in, const Signal *p, Signal *out) {
     enaga_add(out->data, wave_out, kFrames);
 }
 
-const UnitType kOsc = {"OSC", kOscParams, 4, sizeof(enaga_oscillator), osc_init, osc_process};
+const UnitType kOsc = {"OSC", "OSC", "A PITCHED WAVE", kOscParams, 4, sizeof(enaga_oscillator), osc_init, osc_process};
 
 // ---- FILTER: a state-variable filter ----
 
@@ -93,7 +93,7 @@ void filter_process(void *state, const float *in, const Signal *p, Signal *out) 
     }
 }
 
-const UnitType kFilter = {"FILTER", kFilterParams, 3, sizeof(enaga_svf), filter_init, filter_process};
+const UnitType kFilter = {"FILTER", "FILT", "CUTS HIGHS OR LOWS", kFilterParams, 3, sizeof(enaga_svf), filter_init, filter_process};
 
 // ---- VCA: its input times a level ----
 
@@ -122,7 +122,7 @@ void vca_process(void *state, const float *in, const Signal *p, Signal *out) {
     v->last = p[0].value;
 }
 
-const UnitType kVca = {"VCA", kVcaParams, 1, sizeof(Vca), vca_init, vca_process};
+const UnitType kVca = {"VCA", "VCA", "A LEVEL: LOUD OR SOFT", kVcaParams, 1, sizeof(Vca), vca_init, vca_process};
 
 // ---- ENV: an ADSR envelope, started by its GATE parameter; ignores its input ----
 
@@ -180,7 +180,7 @@ void env_process(void *state, const float *, const Signal *p, Signal *out) {
     enaga_envelope_render(&e->envelope, &e->shape, out->data, kFrames);
 }
 
-const UnitType kEnv = {"ENV", kEnvParams, 5, sizeof(Env), env_init, env_process};
+const UnitType kEnv = {"ENV", "ENV", "SHAPES EACH NOTE", kEnvParams, 5, sizeof(Env), env_init, env_process};
 
 // ---- LFO: a slow oscillator, -1 to 1; ignores its input ----
 
@@ -201,7 +201,7 @@ void lfo_process(void *state, const float *, const Signal *p, Signal *out) {
     apply_level(out->data, p[2]);
 }
 
-const UnitType kLfo = {"LFO", kLfoParams, 3, sizeof(enaga_oscillator), osc_init, lfo_process};
+const UnitType kLfo = {"LFO", "LFO", "A SLOW REPEATING WAVE", kLfoParams, 3, sizeof(enaga_oscillator), osc_init, lfo_process};
 
 }  // namespace
 
